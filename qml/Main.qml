@@ -191,11 +191,20 @@ ApplicationWindow {
     }
     function removeSelection(force) {
         if (!currentModel() || !currentModel().selectedCount) return
+        if (currentModel().uri.startsWith("trash:") && currentModel().uri !== "trash:///") return
         const uris = currentModel().selectedUris.slice()
         // The trash can give items back, so moving there asks nothing; permanent deletion is confirmed.
         if (!force && !currentModel().uri.startsWith("trash:")) { app.operations.run("trash", uris); return }
         deleteUris = uris
         deleteDialog.open()
+    }
+    function deleteItemLabel(uri) {
+        if (!uri) return ""
+        if (uri.startsWith("trash:")) {
+            const tail = uri.split("/").pop()
+            try { return decodeURIComponent(tail) } catch (e) { return tail }
+        }
+        return app.localPath(uri).split("/").pop()
     }
     function activate(entry) {
         if (!entry.fileUri) return
@@ -771,7 +780,7 @@ ApplicationWindow {
                 ActionButton { plate: toolPlate; iconName: "copy"; hint: "复制 · Ctrl+C"; foreground: ink; enabled: currentModel().selectedCount > 0; onClicked: { app.copy(false, currentModel()); confirm() } }
                 ActionButton { plate: toolPlate; iconName: "paste"; hint: "粘贴 · Ctrl+V"; foreground: ink; enabled: !searching && !app.activePane.tagView; onClicked: app.paste() }
                 ActionButton { plate: toolPlate; iconName: "rename"; hint: "重命名 · F2"; foreground: ink; enabled: currentModel().selectedCount === 1 && !app.activePane.uri.startsWith("trash:"); onClicked: window.openInput("rename") }
-                ActionButton { plate: toolPlate; iconName: "trash"; hint: "移入回收站 · Delete"; enabled: currentModel().selectedCount > 0; onClicked: window.removeSelection(false) }
+                ActionButton { plate: toolPlate; iconName: "trash"; hint: app.activePane.uri.startsWith("trash:") ? "彻底删除 · Delete" : "移入回收站 · Delete"; enabled: currentModel().selectedCount > 0 && (!app.activePane.uri.startsWith("trash:") || app.activePane.uri === "trash:///"); onClicked: window.removeSelection(false) }
                 ActionButton { objectName: "hiddenFilesButton"; plate: toolPlate; iconName: "hidden"; hint: "显示/隐藏点文件 · Ctrl+H"; foreground: ink; active: app.activePane.showHidden; onClicked: app.activePane.showHidden = !app.activePane.showHidden }
                 Rectangle { width: 1; height: 19; color: line; Layout.leftMargin: 9; Layout.rightMargin: 9 }
                 NookComboBox {
@@ -1176,10 +1185,10 @@ ApplicationWindow {
         NookMenuItem { text: "剪切"; iconName: "cut"; shortcutText: "Ctrl X"; onTriggered: app.copy(true, contextModel) }
         NookMenuItem { text: "粘贴到此处"; iconName: "paste"; shortcutText: "Ctrl V"; enabled: !window.searching && !app.activePane.tagView; onTriggered: app.paste() }
         NookMenuItem { text: "重命名"; iconName: "rename"; shortcutText: "F2"; enabled: currentModel().selectedCount === 1 && !app.activePane.uri.startsWith("trash:"); onTriggered: window.openInput("rename") }
-        NookMenuItem { text: "从回收站恢复"; iconName: "refresh"; visible: app.activePane.uri.startsWith("trash:"); onTriggered: app.operations.run("restore", currentModel().selectedUris) }
+        NookMenuItem { text: "从回收站恢复"; iconName: "refresh"; visible: app.activePane.uri.startsWith("trash:"); enabled: app.activePane.uri === "trash:///"; onTriggered: app.operations.run("restore", currentModel().selectedUris) }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: line; opacity: 0.7 } }
         NookMenuItem { text: "移入回收站"; iconName: "trash"; shortcutText: "Del"; visible: !app.activePane.uri.startsWith("trash:"); onTriggered: window.removeSelection(false) }
-        NookMenuItem { objectName: "permanentDeleteMenuItem"; text: "彻底删除…"; iconName: "trash"; shortcutText: "Shift Del"; danger: true; onTriggered: window.removeSelection(true) }
+        NookMenuItem { objectName: "permanentDeleteMenuItem"; text: "彻底删除…"; iconName: "trash"; shortcutText: "Shift Del"; danger: true; enabled: !app.activePane.uri.startsWith("trash:") || app.activePane.uri === "trash:///"; onTriggered: window.removeSelection(true) }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: line; opacity: 0.7 } }
         NookMenuItem { objectName: "filePropertiesMenuItem"; text: "属性"; iconName: "settings"; enabled: contextModel && contextModel.selectedCount > 0; onTriggered: window.inspectSelection(contextModel) }
     }
@@ -1391,7 +1400,7 @@ ApplicationWindow {
         id: deleteDialog; objectName: "deleteDialog"
         danger: true; iconName: "trash"
         title: "永久删除选中项目？"
-        message: (deleteUris.length === 1 ? "“" + app.localPath(deleteUris[0]).split("/").pop() + "”" : deleteUris.length + " 个项目")
+        message: (deleteUris.length === 1 ? "“" + window.deleteItemLabel(deleteUris[0]) + "”" : deleteUris.length + " 个项目")
                  + "将被永久删除，无法从回收站恢复。"
         wrapAnywhere: true
         function confirm() { app.operations.run("delete", deleteUris); close() }

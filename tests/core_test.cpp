@@ -400,6 +400,32 @@ class CoreTest : public QObject {
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("restore me"));
     }
+    void trashDirectoryPermanentDelete() {
+        QTemporaryDir dir(QDir::currentPath() + "/fixture-XXXXXX");
+        const QString folderPath = dir.path() + "/文档";
+        QVERIFY(QDir().mkpath(folderPath + "/nested"));
+        put(folderPath + "/nested/child.txt", "nested trash payload");
+        Operations ops;
+        ops.run("trash", {uri(folderPath)});
+        wait(ops);
+        QVERIFY2(ops.errors().isEmpty(), qPrintable(ops.errors().join("\n")));
+        QVERIFY(!QFileInfo::exists(folderPath));
+        auto cancel = std::make_shared<std::atomic_bool>(false);
+        QString failure, trashed;
+        auto entries = nook::enumerate("trash:///", true, cancel, &failure);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        for (const auto &entry : entries)
+            if (entry.originalUri == uri(folderPath))
+                trashed = entry.uri;
+        QVERIFY2(!trashed.isEmpty(), "Isolated GVfs trash must expose the trashed directory");
+        ops.run("delete", {trashed});
+        wait(ops);
+        QVERIFY2(ops.errors().isEmpty(), qPrintable(ops.errors().join("\n")));
+        auto after = nook::enumerate("trash:///", true, cancel, &failure);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        for (const auto &entry : after)
+            QVERIFY(entry.uri != trashed);
+    }
     void indexLifecycleAndQueries() {
         QTemporaryDir dir(QDir::currentPath() + "/fixture-XXXXXX");
         QDir().mkdir(dir.path() + "/data");

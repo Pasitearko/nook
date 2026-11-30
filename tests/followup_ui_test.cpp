@@ -1580,6 +1580,11 @@ class FollowupUiTest : public QObject {
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(QFileInfo::exists(fixture->path() + "/folder"));
+
+        QVariant label;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "deleteItemLabel", Q_RETURN_ARG(QVariant, label),
+                                          Q_ARG(QVariant, QStringLiteral("trash:///%E6%96%87%E6%A1%A3"))));
+        QCOMPARE(label.toString(), QStringLiteral("文档"));
     }
 
     void deletedRowLeavesNoPaintedCopy_data() {

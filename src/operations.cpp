@@ -179,6 +179,11 @@ int Operations::conflict(const QString &name, bool folder) {
     return m_cancelled ? 0 : m_choice;
 }
 bool Operations::removeTree(GFile *file, GError **error) {
+    // GVFS trash:/// only allows deleting top-level trashed items directly;
+    // recursing into a trashed directory fails on child entries with
+    // "Items in the trash may not be modified".
+    if (g_file_has_uri_scheme(file, "trash"))
+        return g_file_delete(file, m_cancel, error);
     GFileInfo *info =
         g_file_query_info(file, "standard::type", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, m_cancel, error);
     if (!info)
